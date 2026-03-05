@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+<title>Snake 1999 (Tactile)</title>
+<style>
+  body{
+    background:#1b1b1b;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    min-height:100vh;
+    margin:0;
+    font-family: monospace;
+    -webkit-user-select:none;
+    user-select:none;
+    touch-action: manipulation;
+  }
+  .console{
+    background:#9bbc0f;
+    padding:16px;
+    border-radius:20px;
+    box-shadow: 0 0 40px #000 inset, 0 0 30px #000;
+    border:8px solid #2f4f2f;
+    width:min(420px, 92vw);
+  }
+  #score{
+    text-align:center;
+    font-size:18px;
+    margin-bottom:10px;
+    color:#0f380f;
+    font-weight:700;
+    letter-spacing:1px;
+  }
+  .screen{
+    display:flex;
+    justify-content:center;
+  }
+  canvas{
+    background:#8bac0f;
+    image-rendering: pixelated;
+    border:4px solid #0f380f;
+    width:min(360px, 88vw);
+    height:auto;
+    aspect-ratio: 1 / 1;
+    touch-action: none; /* important pour swipe */
+  }
+  #message{
+    text-align:center;
+    margin-top:10px;
+    font-size:16px;
+    color:#0f380f;
+    display:none;
+    font-weight:bold;
+  }
+
+  /* D-Pad */
+  .pad{
+    margin-top:12px;
+    display:flex;
+    justify-content:center;
+    gap:12px;
+  }
+  .dpad{
+    display:grid;
+    grid-template-columns: 56px 56px 56px;
+    grid-template-rows: 56px 56px 56px;
+    gap:8px;
+  }
+  .btn{
+    background:#8bac0f;
+    border:3px solid #0f380f;
+    border-radius:14px;
+    color:#0f380f;
+    font-weight:800;
+    font-size:18px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    box-shadow: 0 2px 0 #0f380f;
+    cursor:pointer;
+  }
+  .btn:active{
+    transform: translateY(1px);
+    box-shadow: 0 1px 0 #0f380f;
+  }
+  .empty{ visibility:hidden; }
+
+  .hint{
+    text-align:center;
+    margin-top:10px;
+    color:#0f380f;
+    font-size:12px;
+    opacity:.85;
+  }
+</style>
+</head>
+<body>
+
+<div class="console">
+  <div id="score">SCORE : 0</div>
+
+  <div class="screen">
+    <canvas id="game" width="300" height="300" aria-label="Snake"></canvas>
+  </div>
+
+  <div id="message">CODE SECRET : 1998</div>
+
+  <div class="pad">
+    <div class="dpad" aria-label="Contrôles tactiles">
+      <div class="btn empty"> </div>
+      <button class="btn" id="up" aria-label="Haut">↑</button>
+      <div class="btn empty"> </div>
+
+      <button class="btn" id="left" aria-label="Gauche">←</button>
+      <button class="btn" id="pause" aria-label="Pause">⏸</button>
+      <button class="btn" id="right" aria-label="Droite">→</button>
+
+      <div class="btn empty"> </div>
+      <button class="btn" id="down" aria-label="Bas">↓</button>
+      <div class="btn empty"> </div>
+    </div>
+  </div>
+
+  <div class="hint">Swipe sur l’écran ou utilise le pavé directionnel.</div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const grid = 15;
+let tick = 0;
+let score = 0;
+let paused = false;
+
+let snake, apple;
+
+function resetGame(){
+  snake = {
+    x: 150,
+    y: 150,
+    cells: [],
+    maxCells: 4,
+    dx: grid,
+    dy: 0
+  };
+  apple = { x: 90, y: 90 };
+  score = 0;
+  paused = false;
+  document.getElementById("score").innerText = "SCORE : 0";
+  document.getElementById("message").style.display = "none";
+}
+
+function getRandomInt(min, max) {
+  return Math.floor(Math.random() * (max - min)) + min;
+}
+
+function placeApple(){
+  apple.x = getRandomInt(0, 20) * grid;
+  apple.y = getRandomInt(0, 20) * grid;
+
+  // évite de spawn sur le serpent
+  for(const c of snake.cells){
+    if(c.x === apple.x && c.y === apple.y){
+      return placeApple();
+    }
+  }
+}
+
+function setDir(dx, dy){
+  // empêche demi-tour direct
+  if (dx !== 0 && snake.dx !== 0) return;
+  if (dy !== 0 && snake.dy !== 0) return;
+  snake.dx = dx;
+  snake.dy = dy;
+}
+
+function loop(){
+  requestAnimationFrame(loop);
+  if (paused) return;
+
+  if (++tick < 4) return;
+  tick = 0;
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  snake.x += snake.dx;
+  snake.y += snake.dy;
+
+  // wrap
+  if (snake.x < 0) snake.x = canvas.width - grid;
+  else if (snake.x >= canvas.width) snake.x = 0;
+  if (snake.y < 0) snake.y = canvas.height - grid;
+  else if (snake.y >= canvas.height) snake.y = 0;
+
+  snake.cells.unshift({x: snake.x, y: snake.y});
+  if (snake.cells.length > snake.maxCells) snake.cells.pop();
+
+  // pomme
+  ctx.fillStyle = "#306230";
+  ctx.fillRect(apple.x, apple.y, grid-1, grid-1);
+
+  // serpent
+  ctx.fillStyle = "#0f380f";
+  snake.cells.forEach((cell, index) => {
+    ctx.fillRect(cell.x, cell.y, grid-1, grid-1);
+
+    // mange pomme
+    if (cell.x === apple.x && cell.y === apple.y) {
+      snake.maxCells++;
+      score++;
+      document.getElementById("score").innerText = "SCORE : " + score;
+      placeApple();
+
+      if(score === 30){
+        document.getElementById("message").style.display = "block";
+      }
+    }
+
+    // collision
+    for (let i = index + 1; i < snake.cells.length; i++) {
+      if (cell.x === snake.cells[i].x && cell.y === snake.cells[i].y) {
+        resetGame();
+      }
+    }
+  });
+}
+
+// Clavier
+document.addEventListener("keydown", (e) => {
+  const k = e.key;
+  if (k === "ArrowLeft") setDir(-grid, 0);
+  else if (k === "ArrowUp") setDir(0, -grid);
+  else if (k === "ArrowRight") setDir(grid, 0);
+  else if (k === "ArrowDown") setDir(0, grid);
+  else if (k === " " || k.toLowerCase() === "p") paused = !paused;
+});
+
+// Boutons tactiles (click + touch)
+function bindBtn(id, dx, dy){
+  const el = document.getElementById(id);
+  const fn = (ev)=>{ ev.preventDefault(); setDir(dx, dy); };
+  el.addEventListener("click", fn);
+  el.addEventListener("touchstart", fn, {passive:false});
+}
+bindBtn("left", -grid, 0);
+bindBtn("up", 0, -grid);
+bindBtn("right", grid, 0);
+bindBtn("down", 0, grid);
+
+document.getElementById("pause").addEventListener("click", ()=> paused = !paused);
+document.getElementById("pause").addEventListener("touchstart", (e)=>{ e.preventDefault(); paused = !paused; }, {passive:false});
+
+// Swipe sur canvas
+let sx=0, sy=0, st=0;
+const SWIPE_MIN = 28;    // distance mini
+const SWIPE_TIME = 700;  // ms max
+
+canvas.addEventListener("touchstart", (e)=>{
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  sx = t.clientX; sy = t.clientY; st = Date.now();
+}, {passive:false});
+
+canvas.addEventListener("touchend", (e)=>{
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  const dx = t.clientX - sx;
+  const dy = t.clientY - sy;
+  const dt = Date.now() - st;
+
+  if (dt > SWIPE_TIME) return;
+  if (Math.abs(dx) < SWIPE_MIN && Math.abs(dy) < SWIPE_MIN) return;
+
+  if (Math.abs(dx) > Math.abs(dy)) {
+    if (dx > 0) setDir(grid, 0);
+    else setDir(-grid, 0);
+  } else {
+    if (dy > 0) setDir(0, grid);
+    else setDir(0, -grid);
+  }
+}, {passive:false});
+
+// Init
+resetGame();
+placeApple();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
